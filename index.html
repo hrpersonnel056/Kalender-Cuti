@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kalender Cuti Roster</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+:root{--biru:#1f4e78;--garis:#d5dbe3;--bg:#f4f6f9;--kuning:#ffe234;--hijau:#5cbd62;--merah:#f0675c}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:#1d2630}
+header{background:var(--biru);color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0 12px 0 0}
+nav button{background:none;border:0;color:#cfe0f0;padding:6px 10px;cursor:pointer;font:inherit;border-bottom:2px solid transparent}
+nav button.on{color:#fff;border-color:#fff}
+header .kanan{margin-left:auto;display:flex;gap:8px}
+main{padding:16px}
+button,input,select{font:inherit;padding:6px 10px;border:1px solid #b9c3cf;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}
+button.utama{background:var(--biru);border-color:var(--biru);color:#fff}
+button.bahaya{color:#b3261e;border-color:#e2a9a5}
+button:disabled{opacity:.5;cursor:wait}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.kartu{background:#fff;border:1px solid var(--garis);border-radius:10px;padding:14px;margin-bottom:14px}
+.kartu h2{font-size:15px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.angka{font-size:28px;font-weight:700;color:var(--biru)}
+table.data{width:100%;border-collapse:collapse;background:#fff}
+.data th,.data td{border:1px solid var(--garis);padding:5px 8px;text-align:left}
+.data th{background:#eaf0f6}
+.data tbody tr.klik{cursor:pointer}
+.data tbody tr.klik:hover{background:#eef5ff}
+.gulir{overflow:auto;background:#fff;border:1px solid var(--garis);border-radius:8px}
+#kal .gulir{max-height:calc(100vh - 210px)}
+table.kal{border-collapse:separate;border-spacing:0;font-size:11px}
+.kal th,.kal td{border-right:1px solid var(--garis);border-bottom:1px solid var(--garis);white-space:nowrap}
+.kal thead th{position:sticky;top:0;background:#eaf0f6;z-index:3;height:20px}
+.kal thead tr+tr th{top:21px}
+.kal th.nm{position:sticky;left:0;background:#fff;z-index:2;text-align:left;padding:2px 8px;width:250px;min-width:250px;max-width:250px;overflow:hidden;text-overflow:ellipsis}
+.kal thead th.nm{z-index:4;background:#eaf0f6}
+.kal th.nm small{display:block;font-weight:400;color:#6b7682;overflow:hidden;text-overflow:ellipsis}
+.kal td,.kal th.tg{width:21px;min-width:21px;height:18px;text-align:center;padding:0}
+.kal td.d{cursor:pointer}
+.kal .we{background:#e6e9ed}
+.kal th.lb{background:#c00000;color:#fff}
+.kal td.r{background:var(--kuning)}
+.kal td.a{background:var(--hijau)}
+.kal td.x{background:var(--merah)}
+.kal tfoot td,.kal tfoot th{font-weight:700;background:#f7f9fb}
+.kal .hari{outline:2px solid var(--biru);outline-offset:-2px}
+.ket i{display:inline-block;width:12px;height:12px;margin:0 4px 0 12px;vertical-align:-2px;border:1px solid #999}
+dialog{border:0;border-radius:12px;padding:20px;width:min(440px,94vw);box-shadow:0 10px 40px #0005}
+dialog::backdrop{background:#0006}
+dialog label,#login label{display:block;margin-bottom:10px}
+dialog label input,dialog label select,#login input{width:100%;margin-top:3px}
+.dua{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#login{max-width:420px;margin:8vh auto}
+#pesan{position:fixed;right:16px;bottom:16px;padding:10px 16px;border-radius:8px;background:#1d2630;color:#fff;display:none;max-width:90vw;z-index:9}
+header .kanan button{color:#1d2630}
+@media(max-width:600px){.kal th.nm{width:140px;min-width:140px;max-width:140px}main{padding:8px}}
+.sembunyi{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="login" class="kartu">
+  <h2>Kalender Cuti Roster</h2>
+  <form id="fLogin">
+    <label>URL Web App Apps Script
+      <input id="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Password <input id="pw" type="password" required autocomplete="current-password"></label>
+    <button class="utama">Masuk</button>
+  </form>
+</div>
+
+<div id="app" class="sembunyi">
+  <header>
+    <h1>Kalender Cuti</h1>
+    <nav>
+      <button data-t="dash" class="on">Dashboard</button>
+      <button data-t="kal">Kalender</button>
+      <button data-t="kar">Karyawan</button>
+      <button data-t="atur">Pengaturan</button>
+    </nav>
+    <div class="kanan"><button id="muat">Muat ulang</button><button id="keluar">Keluar</button></div>
+  </header>
+  <main>
+    <section id="dash"></section>
+    <section id="kal" class="sembunyi">
+      <div class="bar">
+        <select id="fDept"></select>
+        <select id="fTahun"></select>
+        <select id="fBulan"></select>
+        <button id="bTambah">+ Cuti</button>
+        <button id="bSusun">Susun ulang jadwal</button>
+        <button id="bExcel" class="utama">Unduh Excel</button>
+      </div>
+      <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur. Klik kotak untuk menambah atau mengubah cuti.</span></div>
+      <div id="tabelKal" class="gulir"></div>
+    </section>
+    <section id="kar" class="sembunyi">
+      <div class="bar"><input id="cari" placeholder="Cari nama, jabatan, departemen"><button id="bKar" class="utama">+ Karyawan</button></div>
+      <div id="tabelKar" class="gulir"></div>
+    </section>
+    <section id="atur" class="sembunyi"></section>
+  </main>
+</div>
+
+<dialog id="dlg"></dialog>
+<div id="pesan" role="status"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BLN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+/* Tanggal disimpan 'yyyy-mm-dd' dan dihitung sebagai nomor hari UTC, bebas zona waktu. */
+const n = s => Date.parse(s + 'T00:00:00Z') / 864e5;
+const s = d => new Date(d * 864e5).toISOString().slice(0, 10);
+const tgl = v => v ? `${+v.slice(8)} ${BLN[+v.slice(5,7)-1].slice(0,3)} ${v.slice(0,4)}` : '-';
+const hariIni = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset()*6e4) / 864e5); };
+const simpanLokal = (k,v) => { try { localStorage.setItem(k,v); } catch(e) {} };
+const bacaLokal = k => { try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } };
+
+const URL_BAWAAN = 'https://script.google.com/macros/s/AKfycbzVJOcNcpR4Jgf-ffAZdk-aAqnlbxuC59HZ2DdLZx0-6_JoWycY2Uq99kLb1kWPABvJ-w/exec';
+let D = null, URL_API = bacaLokal('urlApi') || URL_BAWAAN, PW = '';
+
+function pesan(t) {
+  const p = $('#pesan'); p.textContent = t; p.style.display = 'block';
+  clearTimeout(p.t); p.t = setTimeout(() => p.style.display = 'none', 5000);
+}
+
+async function api(action, data) {
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    let j;
+    try {
+      // Tanpa header khusus supaya tidak terkena preflight CORS.
+      const r = await fetch(URL_API, {method:'POST', body: JSON.stringify({pw:PW, action, data})});
+      j = await r.json();
+    } catch (e) {
+      throw new Error('Tidak bisa terhubung. Periksa URL dan akses deployment (Anyone).');
+    }
+    if (!j.ok) throw new Error(j.error);
+    D = j.data;
+    render();
+    return true;
+  } catch (e) {
+    pesan(e.message);
+    return false;
+  } finally {
+    document.querySelectorAll('button').forEach(b => b.disabled = false);
+  }
+}
+
+/* ---------- perhitungan ---------- */
+const aktif = () => D.karyawan.filter(k => k.aktif !== 'Tidak');
+const depts = () => [...new Set(aktif().map(k => k.dept))].sort();
+const urut = (a,b) => (a.grup||a.jabatan).localeCompare(b.grup||b.jabatan) || a.nama.localeCompare(b.nama);
+const grupNama = k => k.grup || k.jabatan;
+const siklus = k => {
+  let kerja = parseInt(k.pola, 10) * 7, cuti = 14;
+  if (k.split === 'Ya') { kerja = Math.floor(kerja/2); cuti = 7; }
+  return {kerja, cuti};
+};
+function maksGrup(dept, grup, anggota) {
+  const g = D.grup.find(x => x.dept === dept && x.grup === grup);
+  const set = g ? +g.maks : 1;
+  // Batas tidak boleh lebih kecil dari yang secara matematis mungkin.
+  const min = Math.ceil(anggota.reduce((t,k) => { const c = siklus(k); return t + c.cuti/(c.cuti+c.kerja); }, 0) - 1e-9);
+  return {set, pakai: Math.max(set, min)};
+}
+function petaGrup(dept) {
+  const m = new Map();
+  aktif().filter(k => k.dept === dept).forEach(k => {
+    const g = grupNama(k); if (!m.has(g)) m.set(g, []); m.get(g).push(k);
+  });
+  return m;
+}
+
+/* ---------- tampilan ---------- */
+function render() {
+  const lama = $('#fDept').value;
+  $('#fDept').innerHTML = depts().map(d => `<option>${esc(d)}</option>`).join('');
+  if (depts().includes(lama)) $('#fDept').value = lama;
+  renderDash(); renderKal(); renderKar(); renderAtur();
+}
+
+function renderDash() {
+  const h = hariIni(), ids = new Map(aktif().map(k => [k.id, k]));
+  const periode = D.cuti.filter(c => ids.has(c.empId)).map(c => {
+    const a = c.aktualMulai || c.mulai, b = c.aktualSelesai || c.selesai;
+    return {c, k: ids.get(c.empId), a: n(a), b: n(b)};
+  });
+  const baris = list => list.length
+    ? `<table class="data"><thead><tr><th>Nama</th><th>Departemen</th><th>Cuti</th><th>Masuk</th></tr></thead><tbody>${list.map(p =>
+        `<tr><td>${esc(p.k.nama)}</td><td>${esc(p.k.dept)}</td><td>${tgl(s(p.a))} s/d ${tgl(s(p.b))}</td><td>${tgl(s(p.b+1))}</td></tr>`).join('')}</tbody></table>`
+    : '<p>Tidak ada.</p>';
+  const sedang = periode.filter(p => p.a <= h && p.b >= h).sort((x,y) => x.b - y.b);
+  const akan = periode.filter(p => p.a > h && p.a <= h+14).sort((x,y) => x.a - y.a);
+  $('#dash').innerHTML = `
+    <div class="grid">
+      <div class="kartu"><div class="angka">${aktif().length}</div>Karyawan aktif</div>
+      <div class="kartu"><div class="angka">${sedang.length}</div>Sedang cuti hari ini</div>
+      <div class="kartu"><div class="angka">${akan.length}</div>Mulai cuti dalam 14 hari</div>
+    </div>
+    <div class="kartu gulir"><h2>Sedang cuti (${tgl(s(h))})</h2>${baris(sedang)}</div>
+    <div class="kartu gulir"><h2>Akan cuti dalam 14 hari</h2>${baris(akan)}</div>`;
+}
+
+/* Status tiap karyawan per hari dalam rentang [awal, akhir]. */
+function hitungDept(dept, awal, akhir) {
+  const len = akhir - awal + 1;
+  const orang = aktif().filter(k => k.dept === dept).sort(urut);
+  const grup = petaGrup(dept);
+  const hasil = orang.map(k => {
+    const r = Array(len).fill(''), a = Array(len).fill('');
+    D.cuti.filter(c => c.empId === k.id).forEach(c => {
+      [[r, c.mulai, c.selesai], [a, c.aktualMulai, c.aktualSelesai]].forEach(([arr,m,e]) => {
+        if (!m) return;
+        for (let d = Math.max(n(m), awal); d <= Math.min(n(e), akhir); d++) arr[d-awal] = c.id;
+      });
+    });
+    return {k, r, a, maks: maksGrup(dept, grupNama(k), grup.get(grupNama(k))).pakai};
+  });
+  const hitung = {};
+  hasil.forEach(o => {
+    const g = hitung[grupNama(o.k)] ||= Array(len).fill(0);
+    o.r.forEach((v,i) => { if (v) g[i]++; });
+  });
+  hasil.forEach(o => o.lebih = o.r.map((v,i) => !!v && hitung[grupNama(o.k)][i] > o.maks));
+  return hasil;
+}
+
+function rentang() {
+  const th = +$('#fTahun').value, bl = +$('#fBulan').value;
+  const awal = Date.UTC(th, bl < 0 ? 0 : bl, 1) / 864e5;
+  const akhir = Date.UTC(th, bl < 0 ? 12 : bl+1, 0) / 864e5;
+  return {th, awal, akhir};
+}
+
+function renderKal() {
+  const dept = $('#fDept').value;
+  if (!dept) { $('#tabelKal').innerHTML = '<p>Belum ada karyawan.</p>'; return; }
+  const {awal, akhir} = rentang(), h = hariIni();
+  const libur = new Map(D.libur.map(l => [l.tanggal, l.ket]));
+  const hari = [];
+  for (let d = awal; d <= akhir; d++) {
+    const iso = s(d), dow = new Date(d*864e5).getUTCDay();
+    hari.push({d, iso, lb: libur.get(iso), we: dow === 0 || dow === 6});
+  }
+  const bulan = [];
+  hari.forEach(x => {
+    const m = +x.iso.slice(5,7) - 1;
+    if (bulan.length && bulan[bulan.length-1].m === m) bulan[bulan.length-1].j++;
+    else bulan.push({m, j:1});
+  });
+  const orang = hitungDept(dept, awal, akhir);
+  let t = `<table class="kal"><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]}</th>`).join('')}</tr><tr>${
+    hari.map(x => `<th class="tg ${x.lb ? 'lb' : x.we ? 'we' : ''} ${x.d===h?'hari':''}" title="${esc(x.lb||'')}">${+x.iso.slice(8)}</th>`).join('')}</tr></thead><tbody>`;
+  orang.forEach(o => {
+    ['r','a'].forEach(jenis => {
+      t += '<tr>';
+      if (jenis === 'r') t += `<th class="nm" rowspan="2" title="${esc(o.k.nama)} - ${esc(o.k.jabatan)}">${esc(o.k.nama)}<small>${esc(o.k.jabatan)} · ${esc(o.k.pola)}${o.k.split==='Ya'?' split':''}</small></th>`;
+      t += hari.map((x,i) => {
+        const id = o[jenis][i];
+        const kelas = id ? (jenis === 'a' ? 'a' : o.lebih[i] ? 'x' : 'r') : (x.we ? 'we' : '');
+        return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}"></td>`;
+      }).join('') + '</tr>';
+    });
+  });
+  t += `</tbody><tfoot>${[['r','Jumlah cuti (rencana)'],['a','Jumlah cuti (realisasi)']].map(([j,l]) =>
+    `<tr><th class="nm">${l}</th>${hari.map((x,i) => `<td>${orang.filter(o => o[j][i]).length || ''}</td>`).join('')}</tr>`).join('')}</tfoot></table>`;
+  $('#tabelKal').innerHTML = t;
+}
+
+/* ---------- form cuti ---------- */
+function formCuti(c) {
+  const dept = $('#fDept').value;
+  const opsi = aktif().filter(k => k.dept === dept).sort(urut)
+    .map(k => `<option value="${esc(k.id)}" ${k.id===c.empId?'selected':''}>${esc(k.nama)}</option>`).join('');
+  const inp = (nm,l) => `<label>${l}<input type="date" name="${nm}" value="${esc(c[nm])}"></label>`;
+  $('#dlg').innerHTML = `<form method="dialog"><h3>${c.id?'Ubah':'Tambah'} cuti</h3>
+    <label>Karyawan<select name="empId">${opsi}</select></label>
+    <label>Jenis<select name="jenis">${['Roster','Tahunan','Izin','Tambahan'].map(j => `<option ${j===c.jenis?'selected':''}>${j}</option>`).join('')}</select></label>
+    <div class="dua">${inp('mulai','Rencana mulai')}${inp('selesai','Rencana selesai')}${inp('aktualMulai','Aktual mulai')}${inp('aktualSelesai','Aktual selesai')}</div>
+    <label>Keterangan<input name="ket" value="${esc(c.ket)}"></label>
+    <div class="bar"><button class="utama" value="ok">Simpan</button>
+    ${c.id?'<button class="bahaya" value="hapus" formnovalidate>Hapus</button>':''}<button value="batal" formnovalidate>Batal</button></div></form>`;
+  bukaForm(async (aksi, data) => {
+    if (aksi === 'hapus') return confirm('Hapus periode cuti ini?') && api('deleteCuti', {id:c.id});
+    return api('saveCuti', {...data, id:c.id||''});
+  });
+}
+
+/* Dialog tetap terbuka bila penyimpanan gagal, sehingga isian tidak hilang. */
+function bukaForm(jalankan) {
+  const dlg = $('#dlg'), form = dlg.querySelector('form');
+  form.onsubmit = async e => {
+    const aksi = e.submitter ? e.submitter.value : 'ok';
+    if (aksi === 'batal') return;
+    e.preventDefault();
+    if (await jalankan(aksi, Object.fromEntries(new FormData(form)))) dlg.close();
+  };
+  dlg.showModal();
+}
+
+/* ---------- karyawan ---------- */
+function renderKar() {
+  const q = $('#cari').value.toLowerCase();
+  const list = D.karyawan.filter(k => `${k.nama} ${k.jabatan} ${k.dept}`.toLowerCase().includes(q))
+    .sort((a,b) => a.dept.localeCompare(b.dept) || urut(a,b));
+  $('#tabelKar').innerHTML = `<table class="data"><thead><tr><th>Nama</th><th>Departemen</th><th>Jabatan</th><th>Pola</th><th>Split</th><th>Grup rotasi</th><th>Aktif</th></tr></thead><tbody>${
+    list.map(k => `<tr class="klik" data-id="${esc(k.id)}"><td>${esc(k.nama)}</td><td>${esc(k.dept)}</td><td>${esc(k.jabatan)}</td><td>${esc(k.pola)}</td><td>${esc(k.split)}</td><td>${esc(grupNama(k))}</td><td>${esc(k.aktif)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function formKar(k) {
+  const teks = (nm,l,req) => `<label>${l}<input name="${nm}" value="${esc(k[nm])}" ${req?'required':''}></label>`;
+  const pil = (nm,l,o) => `<label>${l}<select name="${nm}">${o.map(x => `<option ${x===k[nm]?'selected':''}>${x}</option>`).join('')}</select></label>`;
+  const tg = (nm,l) => `<label>${l}<input type="date" name="${nm}" value="${esc(k[nm])}"></label>`;
+  $('#dlg').innerHTML = `<form method="dialog"><h3>${k.id?'Ubah':'Tambah'} karyawan</h3>
+    ${teks('nama','Nama',1)}${teks('dept','Departemen',1)}${teks('jabatan','Jabatan',1)}
+    <div class="dua">${teks('badge','Badge ID')}${teks('nik','NIK')}${pil('pola','Pola roster',['10:2','8:2'])}${pil('split','Split cuti',['Tidak','Ya'])}
+    ${tg('tglMasuk','Tanggal masuk')}${tg('acuan','Cuti terakhir selesai')}</div>
+    ${teks('grup','Grup rotasi (kosong = sesuai jabatan)')}${pil('aktif','Aktif',['Ya','Tidak'])}
+    <div class="bar"><button class="utama" value="ok">Simpan</button><button value="batal" formnovalidate>Batal</button></div></form>`;
+  bukaForm((aksi, data) => api('saveKaryawan', {...data, id:k.id||''}));
+}
+
+/* ---------- pengaturan batas grup ---------- */
+function renderAtur() {
+  let t = '<div class="kartu"><h2>Maksimal orang cuti bersamaan per grup rotasi</h2><p>Jika angka terlalu kecil untuk jumlah anggota dan polanya, sistem memakai angka terendah yang mungkin. Setelah mengubah, jalankan Susun ulang jadwal di menu Kalender.</p><div class="gulir"><table class="data"><thead><tr><th>Departemen</th><th>Grup</th><th>Anggota</th><th>Batas Anda</th><th>Dipakai</th></tr></thead><tbody>';
+  depts().forEach(d => [...petaGrup(d)].sort().forEach(([g, a]) => {
+    const m = maksGrup(d, g, a);
+    t += `<tr><td>${esc(d)}</td><td>${esc(g)}</td><td title="${esc(a.map(k=>k.nama).join(', '))}">${a.length}</td><td><input type="number" min="1" style="width:70px" value="${m.set}" data-dept="${esc(d)}" data-grup="${esc(g)}"></td><td>${m.pakai}</td></tr>`;
+  }));
+  $('#atur').innerHTML = t + '</tbody></table></div></div>';
+}
+
+/* ---------- susun ulang jadwal ---------- */
+function rencanaBaru(dept, dari, akhir) {
+  const orang = aktif().filter(k => k.dept === dept);
+  const hapus = [], tetap = [], info = [];
+  orang.forEach(k => {
+    const punya = D.cuti.filter(c => c.empId === k.id);
+    // Hanya roster tanpa realisasi, mulai dalam rentang yang disusun, yang diganti.
+    const ganti = punya.filter(c => c.jenis === 'Roster' && !c.aktualMulai && n(c.mulai) >= dari && n(c.mulai) <= akhir);
+    hapus.push(...ganti.map(c => c.id));
+    const sisa = punya.filter(c => !ganti.includes(c));
+    tetap.push({k, sisa});
+    const acuan = sisa.filter(c => c.jenis === 'Roster' && n(c.aktualMulai || c.mulai) <= akhir && n(c.mulai) < dari)
+      .map(c => n(c.aktualSelesai || c.selesai));
+    let a = acuan.length ? Math.max(...acuan) : k.acuan ? n(k.acuan) : k.tglMasuk ? n(k.tglMasuk) - 1 : dari - 1;
+    info.push({k, a, ...siklus(k)});
+  });
+
+  const len = akhir - dari + 1;
+  info.forEach(p => {
+    const batas = Math.min(21, Math.floor(p.kerja/4));
+    p.opsi = [];
+    for (let g = -batas; g <= Math.min(14, batas); g++) {
+      let mulai = p.a + 1 + p.kerja;
+      while (mulai < dari) mulai += p.kerja + p.cuti;   // data acuan lama: maju per siklus
+      mulai = Math.max(dari, mulai + g);
+      const blok = [], hari = [];
+      for (; mulai <= akhir; mulai += p.cuti + p.kerja) {
+        const selesai = mulai + p.cuti - 1;
+        // Lewati siklus yang sudah tercatat (misalnya sudah ada realisasi).
+        const bentrok = D.cuti.some(c => c.empId === p.k.id && !hapus.includes(c.id) && n(c.mulai) <= selesai && n(c.selesai) >= mulai);
+        if (bentrok) continue;
+        blok.push([mulai, selesai]);
+        for (let d = mulai; d <= Math.min(selesai, akhir); d++) hari.push(d - dari);
+      }
+      p.opsi.push({g, blok, hari});
+    }
+  });
+
+  const grup = petaGrup(dept);
+  const maks = new Map([...grup].map(([g,a]) => [g, maksGrup(dept,g,a).pakai]));
+  let acak = 1;
+  const rnd = () => (acak = (acak * 48271) % 2147483647) / 2147483647;
+  let terbaik = null;
+  for (let coba = 0; coba < 40; coba++) {
+    const hg = new Map([...maks.keys()].map(g => [g, new Int16Array(len)])), total = new Int16Array(len);
+    // Cuti yang tidak diganti tetap dihitung.
+    tetap.forEach(({k, sisa}) => sisa.forEach(c => {
+      for (let d = Math.max(n(c.mulai),dari); d <= Math.min(n(c.selesai),akhir); d++) { hg.get(grupNama(k))[d-dari]++; total[d-dari]++; }
+    }));
+    const tambah = (p,o,x) => { const a = hg.get(grupNama(p.k)); for (const i of o.hari) { a[i] += x; total[i] += x; } };
+    const biaya = (p,o) => {
+      const a = hg.get(grupNama(p.k)), m = maks.get(grupNama(p.k));
+      let c = o.g > 0 ? o.g*o.g*0.6 : o.g*o.g*0.4;
+      for (const i of o.hari) c += (a[i] >= m ? 1000 : 0) + 2*total[i] + 1;
+      return c;
+    };
+    const urutan = info.map(p => [rnd(),p]).sort((x,y) => x[0]-y[0]).map(x => x[1]);
+    const pilih = new Map();
+    urutan.forEach(p => { const o = p.opsi.find(o => o.g === 0); pilih.set(p,o); tambah(p,o,1); });
+    for (let it = 0, ubah = true; ubah && it < 30; it++) {
+      ubah = false;
+      urutan.forEach(p => {
+        const kini = pilih.get(p); tambah(p,kini,-1);
+        let baik = kini, nilai = biaya(p,kini);
+        p.opsi.forEach(o => { const v = biaya(p,o); if (v < nilai - 1e-9) { baik = o; nilai = v; } });
+        if (baik !== kini) { pilih.set(p,baik); ubah = true; }
+        tambah(p,baik,1);
+      });
+    }
+    let lebih = 0, sebar = 0;
+    hg.forEach((a,g) => a.forEach(v => lebih += Math.max(0, v - maks.get(g))));
+    total.forEach(v => sebar += v*v);
+    if (!terbaik || lebih < terbaik.lebih || (lebih === terbaik.lebih && sebar < terbaik.sebar))
+      terbaik = {lebih, sebar, pilih, puncak: Math.max(0, ...total)};
+  }
+
+  const baru = [];
+  let digeser = 0;
+  terbaik.pilih.forEach((o,p) => {
+    if (o.g) digeser++;
+    o.blok.forEach(([a,b]) => baru.push({empId:p.k.id, jenis:'Roster', mulai:s(a), selesai:s(b), aktualMulai:'', aktualSelesai:'', ket:''}));
+  });
+  return {hapus, tambah:baru, lebih:terbaik.lebih, puncak:terbaik.puncak, digeser};
+}
+
+function formSusun() {
+  const dept = $('#fDept').value, th = +$('#fTahun').value;
+  if (!dept) return;
+  const awalTh = `${th}-01-01`, kini = s(hariIni());
+  $('#dlg').innerHTML = `<form method="dialog"><h3>Susun ulang jadwal ${th}</h3>
+    <p>${esc(dept)}. Jadwal roster mulai tanggal di bawah diganti, termasuk yang pernah Anda ubah manual. Periode yang sudah punya realisasi tetap.</p>
+    <label>Susun mulai tanggal<input type="date" name="dari" required min="${awalTh}" max="${th}-12-31" value="${kini > awalTh && kini.startsWith(String(th)) ? kini : awalTh}"></label>
+    <div class="bar"><button class="utama" value="ok">Hitung</button><button value="batal" formnovalidate>Batal</button></div></form>`;
+  bukaForm(async (aksi, data) => {
+    const h = rencanaBaru(dept, n(data.dari), n(`${th}-12-31`));
+    const ok = confirm(`Hasil susunan:\n- ${h.tambah.length} periode cuti baru menggantikan ${h.hapus.length}\n- Puncak cuti bersamaan: ${h.puncak} orang\n- Karyawan yang siklusnya digeser: ${h.digeser}\n- Hari melebihi batas grup: ${h.lebih}\n\nSimpan?`);
+    return ok && api('regen', {hapus:h.hapus, tambah:h.tambah});
+  });
+}
+
+/* ---------- ekspor Excel ---------- */
+async function unduhExcel() {
+  if (!window.ExcelJS) return pesan('Pustaka Excel gagal dimuat. Periksa koneksi internet.');
+  const th = +$('#fTahun').value;
+  const awal = n(`${th}-01-01`), akhir = n(`${th}-12-31`), len = akhir - awal + 1;
+  const wb = new ExcelJS.Workbook();
+  const isi = w => ({type:'pattern', pattern:'solid', fgColor:{argb:w}});
+  const tipis = {style:'thin', color:{argb:'FFBFBFBF'}}, garis = {top:tipis,left:tipis,bottom:tipis,right:tipis};
+  const rapikan = ws => ws.eachRow(r => r.eachCell({includeEmpty:true}, c => { c.font = {name:'Arial', size:9, ...c.font}; c.border = garis; }));
+  const libur = new Set(D.libur.map(l => l.tanggal)), dipakai = new Set();
+  depts().forEach(dept => {
+    let nama = dept.replace(/[\\\/*?:\[\]]/g,' ').slice(0,28).trim();
+    while (dipakai.has(nama.toLowerCase())) nama += '_';
+    dipakai.add(nama.toLowerCase());
+    const ws = wb.addWorksheet(nama, {views:[{state:'frozen', xSplit:4, ySplit:2}]});
+    const hari = Array.from({length:len}, (_,i) => s(awal+i));
+    ws.addRow(['Nama','Jabatan','Baris','Total hari', ...hari.map(h => BLN[+h.slice(5,7)-1])]);
+    ws.addRow(['','','','', ...hari.map(h => +h.slice(8))]);
+    [1,2,3,4].forEach(c => ws.mergeCells(1,c,2,c));
+    let dari = 0;
+    hari.forEach((h,i) => {
+      if (i === len-1 || hari[i+1].slice(5,7) !== h.slice(5,7)) { ws.mergeCells(1,dari+5,1,i+5); dari = i+1; }
+      const c = ws.getCell(2,i+5), dow = new Date((awal+i)*864e5).getUTCDay();
+      if (libur.has(h)) { c.fill = isi('FFC00000'); c.font = {color:{argb:'FFFFFFFF'}, bold:true}; }
+      else if (dow === 0 || dow === 6) c.fill = isi('FFD9D9D9');
+    });
+    hitungDept(dept, awal, akhir).forEach(o => ['r','a'].forEach(j => {
+      const row = ws.addRow([o.k.nama, o.k.jabatan, j==='r'?'Rencana':'Realisasi', o[j].filter(Boolean).length, ...o[j].map(v => v?'C':'')]);
+      o[j].forEach((v,i) => { if (v) row.getCell(i+5).fill = isi(j==='a' ? 'FF5CBD62' : o.lebih[i] ? 'FFF0675C' : 'FFFFE234'); });
+    }));
+    [28,30,10,8].forEach((w,i) => ws.getColumn(i+1).width = w);
+    for (let i = 0; i < len; i++) ws.getColumn(i+5).width = 3.2;
+    rapikan(ws);
+  });
+  const ws = wb.addWorksheet('Daftar Cuti', {views:[{state:'frozen', ySplit:1}]});
+  ws.addRow(['Departemen','Nama','Jabatan','Jenis','Rencana Mulai','Rencana Selesai','Aktual Mulai','Aktual Selesai','Keterangan']);
+  const kar = new Map(aktif().map(k => [k.id,k]));
+  const asTgl = v => v ? new Date(v+'T00:00:00Z') : null;
+  D.cuti.filter(c => kar.has(c.empId) && n(c.mulai) <= akhir && n(c.selesai) >= awal)
+    .sort((a,b) => kar.get(a.empId).dept.localeCompare(kar.get(b.empId).dept) || kar.get(a.empId).nama.localeCompare(kar.get(b.empId).nama) || a.mulai.localeCompare(b.mulai))
+    .forEach(c => { const k = kar.get(c.empId); ws.addRow([k.dept,k.nama,k.jabatan,c.jenis,asTgl(c.mulai),asTgl(c.selesai),asTgl(c.aktualMulai),asTgl(c.aktualSelesai),c.ket]); });
+  [32,32,34,10,15,15,15,15,30].forEach((w,i) => { ws.getColumn(i+1).width = w; if (i>3 && i<8) ws.getColumn(i+1).numFmt = 'dd-mmm-yy'; });
+  rapikan(ws);
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf]));
+  a.download = `Kalender Cuti ${th}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- kejadian ---------- */
+$('#url').value = URL_API;
+$('#fTahun').innerHTML = [2026,2027,2028,2029].map(t => `<option ${t===2027?'selected':''}>${t}</option>`).join('');
+$('#fBulan').innerHTML = '<option value="-1">Setahun</option>' + BLN.map((b,i) => `<option value="${i}">${b}</option>`).join('');
+$('#fLogin').onsubmit = async e => {
+  e.preventDefault();
+  URL_API = $('#url').value.trim(); PW = $('#pw').value;
+  if (!/^https:\/\/script\.google\.com\//.test(URL_API)) return pesan('URL harus diawali https://script.google.com/');
+  if (await api('load')) {
+    simpanLokal('urlApi', URL_API);
+    $('#login').classList.add('sembunyi'); $('#app').classList.remove('sembunyi');
+    $('#pw').value = '';
+  }
+};
+$('nav').onclick = e => {
+  const t = e.target.dataset.t; if (!t) return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
+  document.querySelectorAll('main > section').forEach(x => x.classList.toggle('sembunyi', x.id !== t));
+};
+['#fDept','#fTahun','#fBulan'].forEach(x => $(x).onchange = renderKal);
+$('#muat').onclick = () => api('load');
+$('#keluar').onclick = () => location.reload();
+$('#bTambah').onclick = () => formCuti({jenis:'Tambahan'});
+$('#bSusun').onclick = formSusun;
+$('#bExcel').onclick = unduhExcel;
+$('#bKar').onclick = () => formKar({pola:'10:2', split:'Tidak', aktif:'Ya'});
+$('#cari').oninput = renderKar;
+$('#tabelKar').onclick = e => {
+  const tr = e.target.closest('tr[data-id]');
+  if (tr) formKar(D.karyawan.find(k => k.id === tr.dataset.id));
+};
+$('#tabelKal').onclick = e => {
+  const td = e.target.closest('td.d'); if (!td) return;
+  const c = D.cuti.find(c => c.id === td.dataset.c);
+  formCuti(c || {empId:td.dataset.e, jenis:'Tambahan', mulai:td.dataset.d, selesai:td.dataset.d});
+};
+$('#atur').onchange = e => {
+  const i = e.target;
+  if (i.dataset.grup) api('saveGrup', {dept:i.dataset.dept, grup:i.dataset.grup, maks:i.value});
+};
+</script>
+</body>
+</html>
