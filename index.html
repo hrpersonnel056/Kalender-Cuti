@@ -40,11 +40,12 @@ table.kal{border-collapse:separate;border-spacing:0;font-size:11px}
 .kal th.nm{position:sticky;left:0;background:#fff;z-index:2;text-align:left;padding:2px 8px;width:250px;min-width:250px;max-width:250px;overflow:hidden;text-overflow:ellipsis}
 .kal thead th.nm{z-index:4;background:#eaf0f6}
 .kal th.nm small{display:block;font-weight:400;color:#6b7682;overflow:hidden;text-overflow:ellipsis}
-.kal td,.kal th.tg{width:21px;min-width:21px;height:18px;text-align:center;padding:0}
+.kal td,.kal th.tg{width:23px;min-width:23px;height:18px;text-align:center;padding:0}
 .kal td.d{cursor:pointer;font-size:10px;color:#8a949e}
 .kal td.r,.kal td.a,.kal td.x{color:#1d2630;font-weight:700}
 .kal .we{background:#e6e9ed}
 .kal th.lb{background:#c00000;color:#fff}
+.kal td.d.of{background:#9dc3f7;color:#10305c;font-weight:700}
 .kal td.r{background:var(--kuning)}
 .kal td.a{background:var(--hijau)}
 .kal td.x{background:var(--merah)}
@@ -92,12 +93,13 @@ header .kanan button{color:#1d2630}
       <div class="bar">
         <select id="fDept"></select>
         <select id="fTahun"></select>
+        <select id="fLama"><option value="12">Setahun</option><option value="1">1 bulan</option><option value="2" selected>2 bulan</option></select>
         <select id="fBulan"></select>
         <button id="bTambah">+ Cuti</button>
         <button id="bSusun">Susun ulang jadwal</button>
         <button id="bExcel" class="utama">Unduh Excel</button>
       </div>
-      <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur &nbsp; <b>CR</b> Cuti roster · <b>CT</b> Cuti tahunan · <b>I</b> Izin · <b>CL</b> Cuti lainnya · <b>M</b> Masuk. Klik kotak untuk menambah atau mengubah cuti.</span></div>
+      <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur &nbsp; <b>CR</b> Cuti roster · <b>CT</b> Cuti tahunan · <b>I</b> Izin · <b>CL</b> Cuti lainnya · <b>M</b> Masuk · <b>OFF</b> Libur setelah 13 hari kerja. Klik kotak untuk menambah atau mengubah cuti.</span></div>
       <div id="tabelKal" class="gulir"></div>
     </section>
     <section id="kar" class="sembunyi">
@@ -216,7 +218,32 @@ function kodeSel(o, j, i, d, perId) {
   if (o[j][i]) return KODE[perId.get(o[j][i]).jenis] || 'CR';
   if (o.k.tglMasuk && d < n(o.k.tglMasuk)) return '';
   if (j === 'a' && (d > hariIni() || o.r[i])) return '';
-  return 'M';
+  return o.off[j][i] ? 'OFF' : 'M';
+}
+
+/* Hari ke-14 setelah 13 hari kerja berturut-turut adalah OFF. Hitungan mulai lagi dari nol setelah cuti/izin. */
+function hariOff(k, awal, akhir) {
+  const rec = D.cuti.filter(c => c.empId === k.id);
+  const rencana = new Set(), nyata = new Set();
+  const isi = (set, m, e) => { for (let d = n(m); d <= n(e); d++) set.add(d); };
+  rec.forEach(c => {
+    isi(rencana, c.mulai, c.selesai);
+    // Realisasi: pakai tanggal aktual; bila belum dicatat, anggap sesuai rencana.
+    isi(nyata, c.aktualMulai || c.mulai, c.aktualSelesai || c.selesai);
+  });
+  const pertama = rec.length ? Math.min(...rec.map(c => n(c.mulai))) : null;
+  const masuk = k.tglMasuk ? n(k.tglMasuk) : null;
+  const dari = masuk !== null && (pertama === null || (masuk < pertama && pertama - masuk <= 120)) ? masuk
+    : pertama !== null ? pertama : k.acuan ? n(k.acuan) + 1 : awal;
+  const hasil = {};
+  [['r', rencana], ['a', nyata]].forEach(([j, cuti]) => {
+    const off = hasil[j] = Array(akhir - awal + 1).fill(false);
+    for (let d = dari, kerja = 0; d <= akhir; d++) {
+      if (cuti.has(d)) kerja = 0;
+      else if (++kerja === 14) { if (d >= awal) off[d - awal] = true; kerja = 0; }
+    }
+  });
+  return hasil;
 }
 
 /* Status tiap karyawan per hari dalam rentang [awal, akhir]. */
@@ -232,7 +259,7 @@ function hitungDept(dept, awal, akhir) {
         for (let d = Math.max(n(m), awal); d <= Math.min(n(e), akhir); d++) arr[d-awal] = c.id;
       });
     });
-    return {k, r, a, maks: maksGrup(dept, grupNama(k), grup.get(grupNama(k))).pakai};
+    return {k, r, a, off: hariOff(k, awal, akhir), maks: maksGrup(dept, grupNama(k), grup.get(grupNama(k))).pakai};
   });
   const hitung = {};
   hasil.forEach(o => {
@@ -244,9 +271,11 @@ function hitungDept(dept, awal, akhir) {
 }
 
 function rentang() {
-  const th = +$('#fTahun').value, bl = +$('#fBulan').value;
-  const awal = Date.UTC(th, bl < 0 ? 0 : bl, 1) / 864e5;
-  const akhir = Date.UTC(th, bl < 0 ? 12 : bl+1, 0) / 864e5;
+  const th = +$('#fTahun').value, lama = +$('#fLama').value;
+  const bl = lama === 12 ? 0 : +$('#fBulan').value;
+  $('#fBulan').classList.toggle('sembunyi', lama === 12);
+  const awal = Date.UTC(th, bl, 1) / 864e5;
+  const akhir = Date.UTC(th, bl + lama, 0) / 864e5;   // Desember + 2 bulan lanjut ke tahun berikutnya
   return {th, awal, akhir};
 }
 
@@ -264,10 +293,10 @@ function renderKal() {
   hari.forEach(x => {
     const m = +x.iso.slice(5,7) - 1;
     if (bulan.length && bulan[bulan.length-1].m === m) bulan[bulan.length-1].j++;
-    else bulan.push({m, j:1});
+    else bulan.push({m, th:x.iso.slice(0,4), j:1});
   });
   const orang = hitungDept(dept, awal, akhir), perId = new Map(D.cuti.map(c => [c.id, c]));
-  let t = `<table class="kal"><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]}</th>`).join('')}</tr><tr>${
+  let t = `<table class="kal"><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]} ${b.th}</th>`).join('')}</tr><tr>${
     hari.map(x => `<th class="tg ${x.lb ? 'lb' : x.we ? 'we' : ''} ${x.d===h?'hari':''}" title="${esc(x.lb||'')}">${+x.iso.slice(8)}</th>`).join('')}</tr></thead><tbody>`;
   orang.forEach(o => {
     ['r','a'].forEach(jenis => {
@@ -275,8 +304,9 @@ function renderKal() {
       if (jenis === 'r') t += `<th class="nm" rowspan="2" title="${esc(o.k.nama)} - ${esc(o.k.jabatan)}">${esc(o.k.nama)}<small>${esc(o.k.jabatan)} · ${esc(o.k.pola)}${o.k.split==='Ya'?' split':''}</small></th>`;
       t += hari.map((x,i) => {
         const id = o[jenis][i];
-        const kelas = id ? (jenis === 'a' ? 'a' : o.lebih[i] ? 'x' : 'r') : (x.we ? 'we' : '');
-        return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}">${kodeSel(o, jenis, i, x.d, perId)}</td>`;
+        const kode = kodeSel(o, jenis, i, x.d, perId);
+        const kelas = id ? (jenis === 'a' ? 'a' : o.lebih[i] ? 'x' : 'r') : kode === 'OFF' ? 'of' : (x.we ? 'we' : '');
+        return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}">${kode}</td>`;
       }).join('') + '</tr>';
     });
   });
@@ -476,15 +506,16 @@ async function unduhExcel() {
     });
     hitungDept(dept, awal, akhir).forEach(o => ['r','a'].forEach(j => {
       const row = ws.addRow([o.k.nama, o.k.jabatan, j==='r'?'Rencana':'Realisasi', o[j].filter(Boolean).length, ...o[j].map((v,i) => kodeSel(o, j, i, awal+i, perId))]);
+      o[j].forEach((v,i) => { if (kodeSel(o, j, i, awal+i, perId) === 'OFF') row.getCell(i+5).fill = isi('FF9DC3F7'); });
       o[j].forEach((v,i) => { if (v) row.getCell(i+5).fill = isi(j==='a' ? 'FF5CBD62' : o.lebih[i] ? 'FFF0675C' : 'FFFFE234'); });
     }));
     [28,30,10,8].forEach((w,i) => ws.getColumn(i+1).width = w);
-    for (let i = 0; i < len; i++) ws.getColumn(i+5).width = 3.2;
+    for (let i = 0; i < len; i++) ws.getColumn(i+5).width = 4.2;
     rapikan(ws);
   });
   wb.worksheets.forEach(w => {
     w.addRow([]);
-    w.addRow(['Kode: CR = Cuti Roster, CT = Cuti Tahunan, I = Izin, CL = Cuti Lainnya, M = Masuk']);
+    w.addRow(['Kode: CR = Cuti Roster, CT = Cuti Tahunan, I = Izin, CL = Cuti Lainnya, M = Masuk, OFF = libur setelah 13 hari kerja']);
     w.eachRow(r => r.eachCell(c => { if (c.col > 4 && r.number > 2) c.alignment = {horizontal:'center'}; }));
   });
   const ws = wb.addWorksheet('Daftar Cuti', {views:[{state:'frozen', ySplit:1}]});
@@ -507,7 +538,7 @@ async function unduhExcel() {
 /* ---------- kejadian ---------- */
 $('#url').value = URL_API;
 $('#fTahun').innerHTML = [2026,2027,2028,2029].map(t => `<option ${t===2027?'selected':''}>${t}</option>`).join('');
-$('#fBulan').innerHTML = '<option value="-1">Setahun</option>' + BLN.map((b,i) => `<option value="${i}">${b}</option>`).join('');
+$('#fBulan').innerHTML = BLN.map((b,i) => `<option value="${i}">Mulai ${b}</option>`).join('');
 $('#fLogin').onsubmit = async e => {
   e.preventDefault();
   URL_API = $('#url').value.trim(); PW = $('#pw').value;
@@ -523,7 +554,7 @@ $('nav').onclick = e => {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
   document.querySelectorAll('main > section').forEach(x => x.classList.toggle('sembunyi', x.id !== t));
 };
-['#fDept','#fTahun','#fBulan'].forEach(x => $(x).onchange = renderKal);
+['#fDept','#fTahun','#fLama','#fBulan'].forEach(x => $(x).onchange = renderKal);
 $('#muat').onclick = () => api('load');
 $('#keluar').onclick = () => location.reload();
 $('#bTambah').onclick = () => formCuti({jenis:'Tahunan'});
