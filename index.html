@@ -41,7 +41,8 @@ table.kal{border-collapse:separate;border-spacing:0;font-size:11px}
 .kal thead th.nm{z-index:4;background:#eaf0f6}
 .kal th.nm small{display:block;font-weight:400;color:#6b7682;overflow:hidden;text-overflow:ellipsis}
 .kal td,.kal th.tg{width:21px;min-width:21px;height:18px;text-align:center;padding:0}
-.kal td.d{cursor:pointer}
+.kal td.d{cursor:pointer;font-size:10px;color:#8a949e}
+.kal td.r,.kal td.a,.kal td.x{color:#1d2630;font-weight:700}
 .kal .we{background:#e6e9ed}
 .kal th.lb{background:#c00000;color:#fff}
 .kal td.r{background:var(--kuning)}
@@ -96,7 +97,7 @@ header .kanan button{color:#1d2630}
         <button id="bSusun">Susun ulang jadwal</button>
         <button id="bExcel" class="utama">Unduh Excel</button>
       </div>
-      <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur. Klik kotak untuk menambah atau mengubah cuti.</span></div>
+      <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur &nbsp; <b>CR</b> Cuti roster · <b>CT</b> Cuti tahunan · <b>I</b> Izin · <b>CL</b> Cuti lainnya · <b>M</b> Masuk. Klik kotak untuk menambah atau mengubah cuti.</span></div>
       <div id="tabelKal" class="gulir"></div>
     </section>
     <section id="kar" class="sembunyi">
@@ -209,6 +210,15 @@ function renderDash() {
     <div class="kartu gulir"><h2>Akan cuti dalam 14 hari</h2>${baris(akan)}</div>`;
 }
 
+const KODE = {Roster:'CR', Tahunan:'CT', Izin:'I', Tambahan:'CL'};
+/* Kode tiap sel. Baris realisasi hanya diisi M sampai hari ini, dan tidak bila cuti rencana belum dicatat realisasinya. */
+function kodeSel(o, j, i, d, perId) {
+  if (o[j][i]) return KODE[perId.get(o[j][i]).jenis] || 'CR';
+  if (o.k.tglMasuk && d < n(o.k.tglMasuk)) return '';
+  if (j === 'a' && (d > hariIni() || o.r[i])) return '';
+  return 'M';
+}
+
 /* Status tiap karyawan per hari dalam rentang [awal, akhir]. */
 function hitungDept(dept, awal, akhir) {
   const len = akhir - awal + 1;
@@ -256,7 +266,7 @@ function renderKal() {
     if (bulan.length && bulan[bulan.length-1].m === m) bulan[bulan.length-1].j++;
     else bulan.push({m, j:1});
   });
-  const orang = hitungDept(dept, awal, akhir);
+  const orang = hitungDept(dept, awal, akhir), perId = new Map(D.cuti.map(c => [c.id, c]));
   let t = `<table class="kal"><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]}</th>`).join('')}</tr><tr>${
     hari.map(x => `<th class="tg ${x.lb ? 'lb' : x.we ? 'we' : ''} ${x.d===h?'hari':''}" title="${esc(x.lb||'')}">${+x.iso.slice(8)}</th>`).join('')}</tr></thead><tbody>`;
   orang.forEach(o => {
@@ -266,7 +276,7 @@ function renderKal() {
       t += hari.map((x,i) => {
         const id = o[jenis][i];
         const kelas = id ? (jenis === 'a' ? 'a' : o.lebih[i] ? 'x' : 'r') : (x.we ? 'we' : '');
-        return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}"></td>`;
+        return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}">${kodeSel(o, jenis, i, x.d, perId)}</td>`;
       }).join('') + '</tr>';
     });
   });
@@ -283,7 +293,7 @@ function formCuti(c) {
   const inp = (nm,l) => `<label>${l}<input type="date" name="${nm}" value="${esc(c[nm])}"></label>`;
   $('#dlg').innerHTML = `<form method="dialog"><h3>${c.id?'Ubah':'Tambah'} cuti</h3>
     <label>Karyawan<select name="empId">${opsi}</select></label>
-    <label>Jenis<select name="jenis">${['Roster','Tahunan','Izin','Tambahan'].map(j => `<option ${j===c.jenis?'selected':''}>${j}</option>`).join('')}</select></label>
+    <label>Jenis<select name="jenis">${Object.keys(KODE).map(j => `<option value="${j}" ${j===c.jenis?'selected':''}>${KODE[j]} - ${j==='Tambahan'?'Lainnya':j}</option>`).join('')}</select></label>
     <div class="dua">${inp('mulai','Rencana mulai')}${inp('selesai','Rencana selesai')}${inp('aktualMulai','Aktual mulai')}${inp('aktualSelesai','Aktual selesai')}</div>
     <label>Keterangan<input name="ket" value="${esc(c.ket)}"></label>
     <div class="bar"><button class="utama" value="ok">Simpan</button>
@@ -447,7 +457,7 @@ async function unduhExcel() {
   const isi = w => ({type:'pattern', pattern:'solid', fgColor:{argb:w}});
   const tipis = {style:'thin', color:{argb:'FFBFBFBF'}}, garis = {top:tipis,left:tipis,bottom:tipis,right:tipis};
   const rapikan = ws => ws.eachRow(r => r.eachCell({includeEmpty:true}, c => { c.font = {name:'Arial', size:9, ...c.font}; c.border = garis; }));
-  const libur = new Set(D.libur.map(l => l.tanggal)), dipakai = new Set();
+  const libur = new Set(D.libur.map(l => l.tanggal)), dipakai = new Set(), perId = new Map(D.cuti.map(c => [c.id, c]));
   depts().forEach(dept => {
     let nama = dept.replace(/[\\\/*?:\[\]]/g,' ').slice(0,28).trim();
     while (dipakai.has(nama.toLowerCase())) nama += '_';
@@ -465,12 +475,17 @@ async function unduhExcel() {
       else if (dow === 0 || dow === 6) c.fill = isi('FFD9D9D9');
     });
     hitungDept(dept, awal, akhir).forEach(o => ['r','a'].forEach(j => {
-      const row = ws.addRow([o.k.nama, o.k.jabatan, j==='r'?'Rencana':'Realisasi', o[j].filter(Boolean).length, ...o[j].map(v => v?'C':'')]);
+      const row = ws.addRow([o.k.nama, o.k.jabatan, j==='r'?'Rencana':'Realisasi', o[j].filter(Boolean).length, ...o[j].map((v,i) => kodeSel(o, j, i, awal+i, perId))]);
       o[j].forEach((v,i) => { if (v) row.getCell(i+5).fill = isi(j==='a' ? 'FF5CBD62' : o.lebih[i] ? 'FFF0675C' : 'FFFFE234'); });
     }));
     [28,30,10,8].forEach((w,i) => ws.getColumn(i+1).width = w);
     for (let i = 0; i < len; i++) ws.getColumn(i+5).width = 3.2;
     rapikan(ws);
+  });
+  wb.worksheets.forEach(w => {
+    w.addRow([]);
+    w.addRow(['Kode: CR = Cuti Roster, CT = Cuti Tahunan, I = Izin, CL = Cuti Lainnya, M = Masuk']);
+    w.eachRow(r => r.eachCell(c => { if (c.col > 4 && r.number > 2) c.alignment = {horizontal:'center'}; }));
   });
   const ws = wb.addWorksheet('Daftar Cuti', {views:[{state:'frozen', ySplit:1}]});
   ws.addRow(['Departemen','Nama','Jabatan','Jenis','Rencana Mulai','Rencana Selesai','Aktual Mulai','Aktual Selesai','Keterangan']);
@@ -511,7 +526,7 @@ $('nav').onclick = e => {
 ['#fDept','#fTahun','#fBulan'].forEach(x => $(x).onchange = renderKal);
 $('#muat').onclick = () => api('load');
 $('#keluar').onclick = () => location.reload();
-$('#bTambah').onclick = () => formCuti({jenis:'Tambahan'});
+$('#bTambah').onclick = () => formCuti({jenis:'Tahunan'});
 $('#bSusun').onclick = formSusun;
 $('#bExcel').onclick = unduhExcel;
 $('#bKar').onclick = () => formKar({pola:'10:2', split:'Tidak', aktif:'Ya'});
@@ -523,7 +538,7 @@ $('#tabelKar').onclick = e => {
 $('#tabelKal').onclick = e => {
   const td = e.target.closest('td.d'); if (!td) return;
   const c = D.cuti.find(c => c.id === td.dataset.c);
-  formCuti(c || {empId:td.dataset.e, jenis:'Tambahan', mulai:td.dataset.d, selesai:td.dataset.d});
+  formCuti(c || {empId:td.dataset.e, jenis:'Tahunan', mulai:td.dataset.d, selesai:td.dataset.d});
 };
 $('#atur').onchange = e => {
   const i = e.target;
