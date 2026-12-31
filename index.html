@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Kalender Cuti Roster</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style id="ukuran"></style>
 <style>
 :root{--biru:#1f4e78;--garis:#d5dbe3;--bg:#f4f6f9;--kuning:#ffe234;--hijau:#5cbd62;--merah:#f0675c}
 *{box-sizing:border-box}
@@ -62,6 +63,37 @@ dialog label input,dialog label select,#login input{width:100%;margin-top:3px}
 header .kanan button{color:#1d2630}
 @media(max-width:600px){.kal th.nm{width:140px;min-width:140px;max-width:140px}main{padding:8px}}
 .sembunyi{display:none!important}
+.cariNama{position:relative}
+.cariNama input{width:280px;max-width:80vw}
+#saran{position:absolute;top:100%;left:0;width:340px;max-width:90vw;max-height:320px;overflow:auto;background:#fff;border:1px solid #b9c3cf;border-radius:8px;box-shadow:0 8px 24px #0003;z-index:8}
+#saran div{padding:6px 10px;cursor:pointer}
+#saran div.on,#saran div[data-id]:hover{background:#e3eefb}
+#saran small{display:block;color:#6b7682}
+#saran .kosong{cursor:default;color:#6b7682}
+#cetak{display:none}
+@media print{
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.mencetak{background:#fff}
+  body.mencetak>*{display:none!important}
+  body.mencetak>#cetak{display:block!important}
+  #cetak .halaman{break-after:page}
+  #cetak .halaman:last-child{break-after:auto}
+  #cetak.perorang .halaman{break-after:auto;break-inside:avoid;margin-bottom:4mm}
+  #cetak.perorang .halaman~.halaman h2,#cetak.perorang .halaman~.halaman p{display:none}
+  #cetak.perorang .halaman~.halaman{margin-bottom:3mm}
+  #cetak h2{margin:0;font-size:12pt}
+  #cetak p{margin:2px 0 4px;font-size:7pt}
+  #cetak .ket i{width:8px;height:8px}
+  #cetak table.kal{width:100%;table-layout:fixed;font-size:5.5pt;border-top:1px solid #999;border-left:1px solid #999}
+  #cetak col.cn{width:40mm}
+  #cetak .kal th,#cetak .kal td{position:static;width:auto;min-width:0;max-width:none;height:3.6mm;padding:0;border-color:#999;font-size:5.5pt;overflow:hidden;outline:0}
+  #cetak .kal th.nm{width:auto;min-width:0;max-width:none;padding:0 3px;font-size:6.5pt}
+  #cetak .kal th.nm small{font-size:5pt}
+  #cetak .kal tbody{break-inside:avoid}
+  #cetak .kal tfoot{display:table-row-group}
+  #cetak.A3 .kal th,#cetak.A3 .kal td{font-size:7.5pt;height:4.6mm}
+  #cetak.A3 col.cn{width:55mm}
+}
 </style>
 </head>
 <body>
@@ -92,11 +124,13 @@ header .kanan button{color:#1d2630}
     <section id="kal" class="sembunyi">
       <div class="bar">
         <select id="fDept"></select>
+        <div class="cariNama"><input id="fNama" type="search" placeholder="Cari nama…" autocomplete="off" aria-label="Cari nama" role="combobox" aria-controls="saran"><div id="saran" class="sembunyi" role="listbox"></div></div>
         <select id="fTahun"></select>
         <select id="fLama"><option value="12">Setahun</option><option value="1">1 bulan</option><option value="2" selected>2 bulan</option></select>
         <select id="fBulan"></select>
         <button id="bTambah">+ Cuti</button>
         <button id="bSusun">Susun ulang jadwal</button>
+        <button id="bCetak">Cetak</button>
         <button id="bExcel" class="utama">Unduh Excel</button>
       </div>
       <div class="bar ket"><span><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur &nbsp; <b>CR</b> Cuti roster · <b>CT</b> Cuti tahunan · <b>I</b> Izin · <b>CL</b> Cuti lainnya · <b>M</b> Masuk · <b>OFF</b> Libur setelah 13 hari kerja. Klik kotak untuk menambah atau mengubah cuti.</span></div>
@@ -110,6 +144,7 @@ header .kanan button{color:#1d2630}
   </main>
 </div>
 
+<div id="cetak"></div>
 <dialog id="dlg"></dialog>
 <div id="pesan" role="status"></div>
 
@@ -127,7 +162,7 @@ const simpanLokal = (k,v) => { try { localStorage.setItem(k,v); } catch(e) {} };
 const bacaLokal = k => { try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } };
 
 const URL_BAWAAN = 'https://script.google.com/macros/s/AKfycbzVJOcNcpR4Jgf-ffAZdk-aAqnlbxuC59HZ2DdLZx0-6_JoWycY2Uq99kLb1kWPABvJ-w/exec';
-let D = null, URL_API = bacaLokal('urlApi') || URL_BAWAAN, PW = '';
+let D = null, URL_API = (bacaLokal('urlBawaan') === URL_BAWAAN && bacaLokal('urlApi')) || URL_BAWAAN, PW = '';
 
 function pesan(t) {
   const p = $('#pesan'); p.textContent = t; p.style.display = 'block';
@@ -187,7 +222,37 @@ function render() {
   const lama = $('#fDept').value;
   $('#fDept').innerHTML = depts().map(d => `<option>${esc(d)}</option>`).join('');
   if (depts().includes(lama)) $('#fDept').value = lama;
+  isiNama();
   renderDash(); renderKal(); renderKar(); renderAtur();
+}
+
+/* Pencarian nama di semua departemen. PILIH berisi id karyawan yang sedang ditampilkan. */
+let PILIH = '', sorot = 0;
+function isiNama() {
+  const k = aktif().find(k => k.id === PILIH);
+  if (k) $('#fDept').value = k.dept;
+  else PILIH = '';
+  $('#fNama').value = k ? k.nama : '';
+  $('#saran').classList.add('sembunyi');
+}
+function cocok(q) {
+  const kata = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return aktif().filter(k => kata.every(w => k.nama.toLowerCase().includes(w)))
+    .sort((a,b) => a.nama.localeCompare(b.nama));
+}
+function tampilSaran() {
+  const list = cocok($('#fNama').value);
+  sorot = Math.min(sorot, Math.max(0, list.length - 1));
+  $('#saran').innerHTML = list.length
+    ? list.map((k,i) => `<div role="option" class="${i===sorot?'on':''}" data-id="${esc(k.id)}">${esc(k.nama)}<small>${esc(k.dept)} · ${esc(k.jabatan)}</small></div>`).join('')
+    : '<div class="kosong">Nama tidak ditemukan</div>';
+  $('#saran').classList.remove('sembunyi');
+  $('#saran .on')?.scrollIntoView({block:'nearest'});
+}
+function pilihNama(id) {
+  PILIH = id;
+  isiNama();
+  renderKal();
 }
 
 function renderDash() {
@@ -281,8 +346,13 @@ function rentang() {
 
 function renderKal() {
   const dept = $('#fDept').value;
-  if (!dept) { $('#tabelKal').innerHTML = '<p>Belum ada karyawan.</p>'; return; }
-  const {awal, akhir} = rentang(), h = hariIni();
+  const {awal, akhir} = rentang();
+  $('#tabelKal').innerHTML = dept ? tabelKalender(dept, awal, akhir, true, PILIH) : '<p>Belum ada karyawan.</p>';
+}
+
+function tabelKalender(dept, awal, akhir, denganRealisasi, idOrang) {
+  const h = hariIni();
+  const baris = denganRealisasi ? ['r','a'] : ['r'];
   const libur = new Map(D.libur.map(l => [l.tanggal, l.ket]));
   const hari = [];
   for (let d = awal; d <= akhir; d++) {
@@ -295,13 +365,14 @@ function renderKal() {
     if (bulan.length && bulan[bulan.length-1].m === m) bulan[bulan.length-1].j++;
     else bulan.push({m, th:x.iso.slice(0,4), j:1});
   });
-  const orang = hitungDept(dept, awal, akhir), perId = new Map(D.cuti.map(c => [c.id, c]));
-  let t = `<table class="kal"><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]} ${b.th}</th>`).join('')}</tr><tr>${
-    hari.map(x => `<th class="tg ${x.lb ? 'lb' : x.we ? 'we' : ''} ${x.d===h?'hari':''}" title="${esc(x.lb||'')}">${+x.iso.slice(8)}</th>`).join('')}</tr></thead><tbody>`;
+  const orang = hitungDept(dept, awal, akhir).filter(o => !idOrang || o.k.id === idOrang), perId = new Map(D.cuti.map(c => [c.id, c]));
+  let t = `<table class="kal"><colgroup><col class="cn">${'<col>'.repeat(hari.length)}</colgroup><thead><tr><th class="nm" rowspan="2">Nama / jabatan</th>${bulan.map(b => `<th colspan="${b.j}">${BLN[b.m]} ${b.th}</th>`).join('')}</tr><tr>${
+    hari.map(x => `<th class="tg ${x.lb ? 'lb' : x.we ? 'we' : ''} ${x.d===h?'hari':''}" title="${esc(x.lb||'')}">${+x.iso.slice(8)}</th>`).join('')}</tr></thead>`;
   orang.forEach(o => {
-    ['r','a'].forEach(jenis => {
+    t += '<tbody>';
+    baris.forEach(jenis => {
       t += '<tr>';
-      if (jenis === 'r') t += `<th class="nm" rowspan="2" title="${esc(o.k.nama)} - ${esc(o.k.jabatan)}">${esc(o.k.nama)}<small>${esc(o.k.jabatan)} · ${esc(o.k.pola)}${o.k.split==='Ya'?' split':''}</small></th>`;
+      if (jenis === 'r') t += `<th class="nm" rowspan="${baris.length}" title="${esc(o.k.nama)} - ${esc(o.k.jabatan)}">${esc(o.k.nama)}<small>${esc(o.k.jabatan)} · ${esc(o.k.pola)}${o.k.split==='Ya'?' split':''}</small></th>`;
       t += hari.map((x,i) => {
         const id = o[jenis][i];
         const kode = kodeSel(o, jenis, i, x.d, perId);
@@ -309,11 +380,49 @@ function renderKal() {
         return `<td class="d ${kelas}" data-e="${esc(o.k.id)}" data-d="${x.iso}" data-c="${esc(id)}">${kode}</td>`;
       }).join('') + '</tr>';
     });
+    t += '</tbody>';
   });
-  t += `</tbody><tfoot>${[['r','Jumlah cuti (rencana)'],['a','Jumlah cuti (realisasi)']].map(([j,l]) =>
+  t += `<tfoot>${[['r','Jumlah cuti (rencana)'],['a','Jumlah cuti (realisasi)']].slice(0, idOrang ? 0 : baris.length).map(([j,l]) =>
     `<tr><th class="nm">${l}</th>${hari.map((x,i) => `<td>${orang.filter(o => o[j][i]).length || ''}</td>`).join('')}</tr>`).join('')}</tfoot></table>`;
-  $('#tabelKal').innerHTML = t;
+  return t;
 }
+
+/* ---------- cetak ---------- */
+function formCetak() {
+  if (!$('#fDept').value) return;
+  $('#dlg').innerHTML = `<form method="dialog"><h3>Cetak jadwal</h3>
+    <p>Periode mengikuti tampilan kalender. Tampilan setahun dicetak 2 bulan per halaman.</p>
+    <label>Departemen<select name="cakupan"><option value="satu">${esc(PILIH ? aktif().find(k => k.id === PILIH).nama : $('#fDept').value)}</option><option value="semua">Semua departemen</option></select></label>
+    <label>Isi<select name="isi"><option value="ra">Rencana dan realisasi</option><option value="r">Rencana saja</option></select></label>
+    <label>Kertas (mendatar)<select name="kertas"><option>A4</option><option>A3</option></select></label>
+    <div class="bar"><button class="utama" value="ok">Cetak</button><button value="batal" formnovalidate>Batal</button></div></form>`;
+  bukaForm((aksi, data) => { setTimeout(() => cetak(data), 100); return true; });
+}
+
+function siapkanCetak({cakupan, isi, kertas}) {
+  const {awal, akhir} = rentang();
+  const bagian = [];
+  // Potong periode per 2 bulan kalender.
+  for (let a = awal; a <= akhir; ) {
+    const d = new Date(a * 864e5);
+    const b = Math.min(akhir, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0) / 864e5);
+    bagian.push([a, b]); a = b + 1;
+  }
+  const daftar = cakupan === 'semua' ? depts() : [$('#fDept').value];
+  const id = cakupan === 'semua' ? '' : PILIH;
+  const nama = id ? aktif().find(k => k.id === id).nama : '';
+  $('#cetak').className = kertas + (id ? ' perorang' : '');
+  $('#cetak').innerHTML = daftar.map(dept => bagian.map(([a, b]) => `<div class="halaman">
+    <h2>Jadwal Cuti - ${nama ? esc(nama) + ' (' + esc(dept) + ')' : esc(dept)}</h2>
+    <p>${tgl(s(id ? awal : a))} s/d ${tgl(s(id ? akhir : b))} · Dicetak ${tgl(s(hariIni()))}</p>
+    <p class="ket"><i style="background:var(--kuning)"></i>Rencana<i style="background:var(--hijau)"></i>Realisasi<i style="background:var(--merah)"></i>Melebihi batas grup<i style="background:#c00000"></i>Libur &nbsp; CR Cuti roster · CT Cuti tahunan · I Izin · CL Cuti lainnya · M Masuk · OFF Libur setelah 13 hari kerja</p>
+    ${tabelKalender(dept, a, b, isi === 'ra', id)}</div>`).join('')).join('');
+  $('#ukuran').textContent = `@page{size:${kertas} landscape;margin:8mm}`;
+  document.body.classList.add('mencetak');
+}
+
+function cetak(opsi) { siapkanCetak(opsi); window.print(); }
+window.addEventListener('afterprint', () => { document.body.classList.remove('mencetak'); $('#cetak').innerHTML = ''; });
 
 /* ---------- form cuti ---------- */
 function formCuti(c) {
@@ -544,7 +653,7 @@ $('#fLogin').onsubmit = async e => {
   URL_API = $('#url').value.trim(); PW = $('#pw').value;
   if (!/^https:\/\/script\.google\.com\//.test(URL_API)) return pesan('URL harus diawali https://script.google.com/');
   if (await api('load')) {
-    simpanLokal('urlApi', URL_API);
+    simpanLokal('urlApi', URL_API); simpanLokal('urlBawaan', URL_BAWAAN);
     $('#login').classList.add('sembunyi'); $('#app').classList.remove('sembunyi');
     $('#pw').value = '';
   }
@@ -554,12 +663,40 @@ $('nav').onclick = e => {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
   document.querySelectorAll('main > section').forEach(x => x.classList.toggle('sembunyi', x.id !== t));
 };
-['#fDept','#fTahun','#fLama','#fBulan'].forEach(x => $(x).onchange = renderKal);
+['#fTahun','#fLama','#fBulan'].forEach(x => $(x).onchange = renderKal);
+$('#fDept').onchange = () => { PILIH = ''; isiNama(); renderKal(); };
+$('#fNama').onfocus = e => { e.target.select(); };
+$('#fNama').onclick = () => { if (!PILIH) tampilSaran(); };
+$('#fNama').oninput = () => {
+  sorot = 0;
+  // Kotak dikosongkan: kembali menampilkan seluruh departemen.
+  if (!$('#fNama').value.trim() && PILIH) { PILIH = ''; renderKal(); }
+  tampilSaran();
+};
+$('#fNama').onkeydown = e => {
+  const list = cocok($('#fNama').value);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    sorot = Math.max(0, Math.min(list.length - 1, sorot + (e.key === 'ArrowDown' ? 1 : -1)));
+    tampilSaran();
+  } else if (e.key === 'Enter' && $('#fNama').value.trim() && list.length) {
+    e.preventDefault();
+    pilihNama(list[sorot].id);
+  } else if (e.key === 'Escape') { e.preventDefault(); isiNama(); }
+};
+$('#fNama').onblur = () => isiNama();
+// mousedown dicegah supaya klik saran tidak didahului blur.
+$('#saran').onmousedown = e => {
+  e.preventDefault();
+  const x = e.target.closest('[data-id]');
+  if (x) pilihNama(x.dataset.id);
+};
 $('#muat').onclick = () => api('load');
 $('#keluar').onclick = () => location.reload();
-$('#bTambah').onclick = () => formCuti({jenis:'Tahunan'});
+$('#bTambah').onclick = () => formCuti({jenis:'Tahunan', empId:PILIH});
 $('#bSusun').onclick = formSusun;
 $('#bExcel').onclick = unduhExcel;
+$('#bCetak').onclick = formCetak;
 $('#bKar').onclick = () => formKar({pola:'10:2', split:'Tidak', aktif:'Ya'});
 $('#cari').oninput = renderKar;
 $('#tabelKar').onclick = e => {
